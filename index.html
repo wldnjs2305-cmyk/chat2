@@ -6,7 +6,7 @@
 <title>밤편지 — 캐릭터 채팅</title>
 <script type="application/json" id="changelog">
 [
-  {"v":"3.91","items":[]}
+  {"v":"3.96","items":[]}
 ]
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -119,6 +119,8 @@ header.bar .icon.back+h2,header.bar .icon.back+h1{margin-left:-2px}
 .agq h4{margin:0 0 10px;font-size:15px}.agq h5{margin:14px 0 6px;font-size:13px;color:var(--soft);font-weight:600}
 .agq .r{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:6px 0 3px}.agq .r small{color:var(--soft)}
 .agq .bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden}.agq .bar i{display:block;height:100%;background:var(--accent)}
+.agq .lim{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px}.agq .lim label{color:var(--soft);white-space:nowrap}.agq .lim input{flex:1;min-width:0;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}.msgmenu .agq .lim button{flex:none;width:auto;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--ink)}
+.msgmenu .agq .lim input{flex:1 1 auto;width:auto}
 .agq .tk{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:13px}.agq .tk span:nth-child(odd){color:var(--soft)}
 .agq .msg0{font-size:13px;color:var(--soft);line-height:1.6}
 .avrow{display:flex;align-items:center;gap:14px;margin-top:6px}
@@ -659,6 +661,10 @@ body[data-kb="1"] .composer{padding-top:6px;padding-bottom:6px}
 .choices button{border:1.5px solid var(--accent);background:transparent;color:var(--accent);border-radius:18px;padding:8px 15px;font-size:.92em;text-align:right;max-width:85%;line-height:1.4}
 .choices button:active{background:var(--accent);color:var(--accent-ink)}
 .ooc.dice{font-weight:600;letter-spacing:.02em}
+
+/* 현수막·간판 같은 글씨판 */
+.signl{display:flex;justify-content:center;margin:.9em 0}
+.signb{border:2px solid var(--ink);border-radius:2px;padding:10px 16px;font-weight:700;letter-spacing:.04em;text-align:center;line-height:1.6;max-width:92%;color:var(--ink);font-style:normal}
 </style>
 <style id="tsukiyo-theme">
 @import url("https://fonts.googleapis.com/css2?family=DotGothic16&family=Shippori+Mincho:wght@500&display=swap");
@@ -1796,7 +1802,6 @@ body[data-kb="1"] .composer{padding-top:6px;padding-bottom:6px}
       <div class="quick">
         <button id="qRegen">다시 생성</button>
         <button id="qDelLast">마지막 지우기</button>
-        <button id="qDice">🎲 사건</button>
         <button id="qLen">응답</button>
         <button id="qModel">모델</button>
         <button id="qQuota">잔량</button>
@@ -1806,6 +1811,7 @@ body[data-kb="1"] .composer{padding-top:6px;padding-bottom:6px}
         <button id="qPhone">핸드폰</button>
         <button id="qUPhone">내 폰</button>
         <button id="qCmd">명령어</button>
+        <button id="qDice">사건</button>
         <button id="qRoom">대화방</button>
         <button id="resetChat">초기화</button>
       </div>
@@ -2131,6 +2137,27 @@ $("#sTest").onclick = async () => {
 };
 
 // AG Bridge(안티그래비티) 잔량·토큰 보기 — 지금 쓰는 API 주소가 Bridge일 때만
+// ---- 사용량 기록 (어느 API든 앱에서 직접 세요) ----
+const UKEY = "bamp_usage_v1";
+let USE = { list: [] };
+try { USE = Object.assign(USE, JSON.parse(localStorage.getItem(UKEY) || "{}")); } catch (e) {}
+function useSave() { try { if (USE.list.length > 600) USE.list = USE.list.slice(-600); localStorage.setItem(UKEY, JSON.stringify(USE)); } catch (e) {} }
+// 날짜 칸: 한국 날짜, 구글 기준 날짜(미국 서부 자정에 초기화)
+function dayKey(ts, tz) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ts)); } catch (e) { return new Date(ts).toISOString().slice(0, 10); } }
+function useAdd(r) { USE.list.push(Object.assign({ t: Date.now() }, r)); useSave(); try { useBtn(); } catch (e) {} }
+function useEst(n) { return Math.round((n || 0) / 1.6); } // 한국어 대충 1.6글자 = 1토큰
+function useIsGoogle() { return /gemini|gemma/i.test(ai.model || "") || /googleapis/i.test(ai.url || ""); }
+function useDay(list, google) { const tz = google ? "America/Los_Angeles" : "Asia/Seoul", k = dayKey(Date.now(), tz); return list.filter(x => dayKey(x.t, tz) === k); }
+function useSum(list) { return list.reduce((a, x) => { a.req++; if (!x.ok) a.fail++; a.inp += x.inp || 0; a.out += x.out || 0; a.think += x.think || 0; if (x.est) a.est = true; return a; }, { req: 0, fail: 0, inp: 0, out: 0, think: 0, est: false }); }
+function useLimit() { return (ai.dayLimits || {})[ai.model || ""] || 0; }
+function useResetIn() { // 구글 기준 다음 자정까지
+  try { const now = new Date(), la = new Date(now.toLocaleString("en-US", { timeZone: "America/Los_Angeles" })); const nx = new Date(la); nx.setHours(24, 0, 0, 0); const m = Math.round((nx - la) / 60000); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분 뒤" : m + "분 뒤"; } catch (e) { return ""; }
+}
+function useBtn() {
+  const b = $("#qQuota"); if (!b) return;
+  const g = useIsGoogle(), today = useSum(useDay(USE.list.filter(x => x.model === ai.model), g)), lim = useLimit();
+  b.textContent = lim ? "잔량 · " + Math.max(0, lim - today.req) + "회" : "잔량";
+}
 function agRoot() { const b = String(apiBase(ai) || "").replace(/\/+$/, ""); return b.replace(/\/v1$/, ""); }
 async function agGet(path) {
   const r = await fetch(agRoot() + path, { headers: ai.key ? { Authorization: "Bearer " + ai.key } : {} });
@@ -2146,11 +2173,23 @@ async function agQuotaOpen() {
   w.onclick = e => { if (e.target === w || e.target.closest("[data-x]")) w.remove(); };
   document.body.appendChild(w);
   const box = w.querySelector(".agq");
-  if (ai.prov === "builtin" || !agRoot()) { box.innerHTML = `<h4>잔량</h4><div class="msg0">AG Bridge 주소로 연결했을 때만 볼 수 있어요.</div>`; return; }
+  const mineHTML = () => {
+    const g = useIsGoogle(), all = USE.list.filter(x => x.model === ai.model), day = useSum(useDay(all, g)), wk = useSum(all.filter(x => Date.now() - x.t < 7 * 864e5)), lim = useLimit();
+    const est = day.est || wk.est ? " <small>(약)</small>" : "";
+    let h = `<h5>지금 모델 · ${esc(ai.model || "-")}</h5>`;
+    if (lim) { const left = Math.max(0, lim - day.req), p = Math.round(left / lim * 100); h += `<div class="r"><span>오늘 남은 횟수</span><small>${left} / ${lim}회${g ? " · " + esc(useResetIn()) + " 초기화" : ""}</small></div><div class="bar"><i style="width:${p}%"></i></div>`; }
+    h += `<div class="tk" style="margin-top:8px"><span>오늘 보낸 요청</span><span>${day.req}회${day.fail ? ` (실패 ${day.fail})` : ""}</span><span>오늘 입력</span><span>${agNum(day.inp)}${est}</span><span>오늘 출력</span><span>${agNum(day.out)}${est}</span>${day.think ? `<span>오늘 생각</span><span>${agNum(day.think)}</span>` : ""}<span>최근 7일</span><span>${wk.req}회 · ${agNum(wk.inp + wk.out)}</span></div>`;
+    h += `<div class="lim"><label>하루 한도(횟수)</label><input type="number" inputmode="numeric" min="0" id="agLim" value="${lim || ""}" placeholder="모르면 비워두기"><button type="button" id="agLimSave">저장</button></div>`;
+    h += `<div class="msg0" style="font-size:12px;margin-top:6px">${g ? "하루 기준은 구글처럼 미국 서부 자정(한국 오후 4~5시)이에요. " : ""}이 앱에서 보낸 것만 세요. 다른 기기·앱에서 쓴 건 안 들어가요.${est ? " (약)은 서버가 토큰 수를 안 알려줘서 글자 수로 어림잡은 거예요." : ""}</div>`;
+    return h;
+  };
+  const wire = () => { const sb = box.querySelector("#agLimSave"); if (sb) sb.onclick = () => { const v = parseInt(box.querySelector("#agLim").value, 10) || 0; ai.dayLimits = Object.assign({}, ai.dayLimits || {}); if (v) ai.dayLimits[ai.model || ""] = v; else delete ai.dayLimits[ai.model || ""]; try { localStorage.setItem(SKEY, JSON.stringify(ai)); } catch (e) {} useBtn(); box.querySelector("h4").insertAdjacentHTML("afterend", ""); const keep = box.querySelector(".bridge"); box.innerHTML = "<h4>잔량</h4>" + mineHTML() + (keep ? keep.outerHTML : ""); wire(); }; };
+  box.innerHTML = "<h4>잔량</h4>" + mineHTML(); wire();
+  if (ai.prov === "builtin" || !agRoot()) return;
   let q = null, d = null, err = "";
   try { [q, d] = await Promise.all([agGet("/dashboard/api/quota").catch(e => { err = e.message; return null; }), agGet("/dashboard/api/data").catch(e => { err = err || e.message; return null; })]); } catch (e) { err = e.message; }
-  if (!q && !d) { box.innerHTML = `<h4>잔량</h4><div class="msg0">잔량을 못 불러왔어요 (${esc(err || "연결 안 됨")}).<br>지금 쓰는 주소가 AG Bridge가 아니거나, Bridge가 꺼져 있을 수 있어요.</div>`; return; }
-  let h = "<h4>잔량</h4>", low = null;
+  if (!q && !d) return; // 브릿지가 아니면 내 기록만
+  let h = "", low = null;
   const row = (name, f, reset) => { const p = agPct(f); return `<div class="r"><span>${esc(name)}</span><small>${p == null ? "-" : p + "%"}${reset ? " · " + esc(agWhen(reset)) : ""}</small></div><div class="bar"><i style="width:${p == null ? 0 : p}%"></i></div>`; };
   // 지금 쓰는 모델만 — 이름이 안 맞으면 전체 목록을 접어서 보여줌
   const nz = x => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -2172,8 +2211,8 @@ async function agQuotaOpen() {
     h += `<h5>토큰 (이번 5시간)</h5><div class="tk"><span>요청</span><span>${agNum(S.requests)}회${S.fail ? ` (실패 ${agNum(S.fail)})` : ""}</span><span>입력</span><span>${agNum(S.promptTokens)}</span><span>출력</span><span>${agNum(S.completionTokens)}</span><span>생각</span><span>${agNum(S.thinkingTokens)}</span></div>`;
     h += `<h5>토큰 (전체)</h5><div class="tk"><span>요청</span><span>${agNum(T.requests)}회</span><span>합계</span><span>${agNum(T.totalTokens)}</span></div>`;
   }
-  box.innerHTML = h;
-  const b = $("#qQuota"); if (b) b.textContent = low != null ? "잔량 · " + low + "%" : "잔량";
+  box.insertAdjacentHTML("beforeend", `<div class="bridge"><h5 style="margin-top:20px">브릿지가 알려준 잔량</h5>${h}</div>`);
+  const b = $("#qQuota"); if (b && low != null && !useLimit()) b.textContent = "잔량 · " + low + "%";
 }
 function apiBase(cfg) { return cfg.prov === "openai" ? "https://api.openai.com/v1" : cfg.url; }
 /* 제미나이 안전 필터 완화 (v43 방식). 중계 서버가 그대로 넘겨줘야 먹힌다 */
@@ -2189,7 +2228,8 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
   if (!cfg.key && cfg.prov === "openai") throw new Error("API 키를 입력해주세요.");
   if (cfg.prov === "custom" && !cfg.url) throw new Error("API 주소를 입력해주세요.");
   if (!cfg.model) throw new Error("모델 이름을 입력해주세요.");
-  const body = { model: cfg.model, messages, stream: true, temperature: cfg.temp };
+  const body = { model: cfg.model, messages, stream: true, temperature: cfg.temp, stream_options: { include_usage: true } };
+  const inChars = JSON.stringify(messages || []).length;
   const mt = maxOverride && cfg.max ? Math.max(cfg.max, maxOverride) : (cfg.max || 0);
   if (cfg.prov === "openai" && /^(o\d|gpt-5)/.test(cfg.model)) { delete body.temperature; if (mt) body.max_completion_tokens = mt; }
   else if (mt) body.max_tokens = mt;
@@ -2206,14 +2246,20 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
     if (e.name === "AbortError") throw e;
     throw new Error(inClaude ? "claude.ai 안에서는 외부 API에 연결할 수 없어요. 파일을 따로 올려서 열어주세요." : "서버에 연결하지 못했어요. 주소와 인터넷 연결을 확인해주세요.");
   }
+  if (!res.ok && res.status === 400 && body.stream_options) {
+    // 사용량 옵션을 모르는 서버면 빼고 다시
+    delete body.stream_options;
+    try { res = await fetch(apiBase(cfg) + "/chat/completions", { method: "POST", signal, headers: Object.assign({ "Content-Type": "application/json" }, cfg.key ? { Authorization: "Bearer " + cfg.key } : {}), body: JSON.stringify(body) }); } catch (e) { if (e.name === "AbortError") throw e; }
+  }
   if (!res.ok) {
+    useAdd({ model: cfg.model, ok: false, code: res.status, inp: 0, out: 0 });
     let msg = "";
     try { const j = await res.json(); msg = j.error?.message || j.message || ""; } catch(e) {}
     const m = { 401: "API 키가 올바르지 않아요.", 403: "이 키로는 접근 권한이 없어요.", 404: "모델 이름이나 주소를 찾을 수 없어요.", 429: "요청이 너무 많거나 크레딧이 부족해요." }[res.status];
     throw new Error((m || "오류 " + res.status) + (msg ? " (" + msg.slice(0, 120) + ")" : ""));
   }
   const reader = res.body.getReader(), dec = new TextDecoder();
-  let buf = "", text = "", streamErr = "";
+  let buf = "", text = "", streamErr = "", usage = null;
   callApi.last = { finish: "", err: "" };
   while (true) {
     const { value, done } = await reader.read();
@@ -2228,6 +2274,8 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
       try {
         const j = JSON.parse(data);
         if (j.error) streamErr = (j.error.message || j.error.status || String(j.error)).toString();
+        if (j.usage) usage = j.usage;
+        if (j.usageMetadata) usage = { prompt_tokens: j.usageMetadata.promptTokenCount, completion_tokens: j.usageMetadata.candidatesTokenCount, thoughts: j.usageMetadata.thoughtsTokenCount };
         const fr = j.choices?.[0]?.finish_reason || j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason;
         if (fr) callApi.last.finish = String(fr);
         const delta = j.choices?.[0]?.delta?.content || "";
@@ -2236,6 +2284,10 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
     }
   }
   callApi.last.err = streamErr;
+  const think = usage ? (usage.thoughts || usage.completion_tokens_details?.reasoning_tokens || 0) : 0;
+  useAdd(usage && (usage.prompt_tokens || usage.completion_tokens)
+    ? { model: cfg.model, ok: !!text, inp: usage.prompt_tokens || 0, out: usage.completion_tokens || 0, think }
+    : { model: cfg.model, ok: !!text, inp: useEst(inChars), out: useEst(text.length), est: true });
   if (!text && streamErr) throw new Error("AI 서버 오류 (" + streamErr.slice(0, 120) + ")");
   return text;
 }
@@ -3020,6 +3072,9 @@ function memoMatch(l) { const m = String(l || "").trim().match(MEMO_RE); return 
 const MEMO_CUE = /쪽지|메모|포스트잇|종이|적어|적었|적는|써\s?놓|써\s?둔|써\s?두/;
 // 한 줄 안에 *지문* *[문자]* 처럼 붙여 써도 문자·메모를 따로 떼어 봐요
 function splitInline(t) { return String(t || "").replace(/[ \t]*(\*\s*[\[{][^\[\]{}\n]+[\]}]\s*\*(?:[ \t]*\*?[ \t]*(?:(?:오전|오후)[ \t]*)?\d{1,2}:\d{2}[ \t]*\*?)?)[ \t]*/g, "\n$1\n").replace(/\n{2,}/g, "\n").trim(); }
+// 현수막·간판처럼 메모가 아닌 글씨판 말 (이게 근처에 있으면 노란 쪽지 대신 글씨판으로)
+const SIGN_CUE = /플래카드|플랜카드|현수막|간판|팻말|표지판|피켓|전광판|칠판|벽보|포스터|명패|문패|낙서|비석/;
+function signHTML(t) { return `<div class="signl"><div class="signb">${esc(t)}</div></div>`; }
 function memoHTML(t, me) { return `<div class="memol${me ? " me" : ""}"><div class="memob">${esc(t)}</div></div>`; }
 function smsMin(t) {
   const m = String(t || "").match(/(오전|오후)?\s*(\d{1,2}):(\d{2})/);
@@ -3166,7 +3221,7 @@ function renderText(text, fmt, mine) {
   const cue = mine && MEMO_CUE.test(text);
   return lines.map((l, li) => {
     const mm = memoMatch(l);
-    if (mm) return memoHTML(mm, mine);
+    if (mm) return mine ? memoHTML(mm, true) : (!SIGN_CUE.test(text) && MEMO_CUE.test(text) ? memoHTML(mm, false) : signHTML(mm));
     const sm = l.match(SMS_RE), sk = smsKey(l);
     if (sk !== null && cue && !sk) return memoHTML(sm[1].trim(), true);
     if (sk !== null) { const same = sk && smsKey(lines[li + 1]) === sk; return `<p class="smsl${same ? " cont" : ""}"><span class="sms">${esc(sm[1].trim())}</span>${sk && !same ? `<span class="smst">${esc(sk)}</span>` : ""}</p>`; }
@@ -3913,6 +3968,7 @@ function renderLog(errText) {
   L.innerHTML = "";
   const list = msgs();
   list.forEach((m, i) => {
+    if (m.dice) return; // 사건 버튼으로 넣은 지시는 화면에 안 보여요
     const d = document.createElement("div");
     d.className = "msg " + (m.role === "user" ? "user" : "char");
     let content, bare = false, multi = null;
@@ -4048,7 +4104,7 @@ function mobRule(c) {
   return "주변 인물: 새로운 주변 인물을 등장시키지 않는다. 이미 장면에 있는 주변 인물은 흐름에 맞게 자연스럽게 퇴장시킨다. 설정에 있는 인물과 유저가 직접 등장시킨 인물은 예외다.\n";
 }
 function smsRule() {
-  return "휴대폰 문자나 메신저 메시지를 보여줄 때는 메시지 하나를 한 줄에 [메시지 내용] 오후 9:32 처럼 쓴다. 대괄호 안에는 메시지 내용만 넣고, 뒤에 보낸 시각을 오전/오후 시:분으로 붙인다. 시각은 장면의 시간 흐름에 맞게 정한다. 유저나 대화에 이미 나온 시각이 있으면 그 시각을 기준으로 이어 가고 그보다 앞선 시각을 쓰지 않는다. 연달아 보낸 메시지는 같은 분이거나 조금씩 늘어난다. 꾸민 박스로 보여줄 때는 이 표기 대신 박스 안에서 꾸민다. 답장은 바로 올 수도 있고, 바쁘거나 망설이거나 일부러 미루면 한참 뒤에 올 수도 있다. 상황과 성격에 맞게 정한다. 대괄호 [ ]는 휴대폰 문자·메신저에만 쓴다. 간판·팻말·표지판·물건에 적힌 글씨는 대괄호 없이 문장 속에 쓴다. 손으로 쓴 메모나 쪽지를 보여줄 때는 그 내용을 한 줄에 {메모 내용} 처럼 중괄호로 감싸 쓴다.\n";
+  return "휴대폰 문자나 메신저 메시지를 보여줄 때는 메시지 하나를 한 줄에 [메시지 내용] 오후 9:32 처럼 쓴다. 대괄호 안에는 메시지 내용만 넣고, 뒤에 보낸 시각을 오전/오후 시:분으로 붙인다. 시각은 장면의 시간 흐름에 맞게 정한다. 유저나 대화에 이미 나온 시각이 있으면 그 시각을 기준으로 이어 가고 그보다 앞선 시각을 쓰지 않는다. 연달아 보낸 메시지는 같은 분이거나 조금씩 늘어난다. 꾸민 박스로 보여줄 때는 이 표기 대신 박스 안에서 꾸민다. 답장은 바로 올 수도 있고, 바쁘거나 망설이거나 일부러 미루면 한참 뒤에 올 수도 있다. 상황과 성격에 맞게 정한다. 대괄호 [ ]는 휴대폰 문자·메신저에만 쓴다. 간판·팻말·표지판·물건에 적힌 글씨는 대괄호 없이 문장 속에 쓴다. 사람이 손으로 써서 남긴 메모나 쪽지(포스트잇, 냉장고 쪽지 등)를 보여줄 때만 그 내용을 한 줄에 {메모 내용} 처럼 중괄호로 감싸 쓴다. 현수막·플래카드·간판·포스터 같은 글씨에는 중괄호를 쓰지 않는다.\n";
 }
 function myRule() { const t = MY_RULE.trim(); return t && t !== "여기에 쓰세요" ? t + "\n" : ""; }
 // ---------- 프리셋 ----------
@@ -4253,7 +4309,6 @@ ${fmtRules}${langRule}${narrRule}${splitRule}${decoRule}${choiceRule}
 ${psReplace ? "" : `- 대사나 질문으로 끝내야 하는 건 아니다. 지문으로 끝나도 되고 대사로 끝나도 된다. 장면 흐름에 맞게 정한다.
 - 이전 응답의 형식을 그대로 따라 하지 않는다. 문단 수, 지문과 대사의 순서·비율·길이는 매번 새로 정한다. 지문으로 시작해도 되고 대사로 시작해도 된다. 어떤 응답은 지문이 많고 어떤 응답은 대사가 많아도 된다. 앞의 답과 모양이 비슷해지는 것을 경계한다.`}
 - ${u}의 새 대사·행동·동의를 대신 정하지 않는다.
-- 말줄임표(…, ...)는 거의 쓰지 않는다. 말끝을 흐리거나 머뭇거리는 게 꼭 필요할 때만, 한 답에 한 번 이하로 쓴다. 쉼표나 마침표로 끊어도 되는 곳에는 쓰지 않는다.
 - [멀리서] 카드의 장면은 실제로 있었던 일이지만 ${u}는 보지 못했다. ${u}가 그 일을 아는 것처럼 반응하지 않는다. 남은 흔적이나 결과는 이어질 수 있다.
 - 별표로 감싼 대괄호는 문자 메시지다. *[내용]* 형태로 오면 그것은 지문이나 소리 내어 한 말이 아니라 휴대폰으로 보낸 문자다. 답할 때도 같은 *[내용]* 표기로 돌려주고, 문자에 대사용 따옴표를 붙이지 않는다. 문자를 보내고 받는 동안에도 두 사람이 있는 장면은 계속 흐르므로, 필요하면 문자 앞뒤에 지문을 함께 쓴다. 한 번에 한두 마디씩만 주고받고, 여러 줄을 몰아서 늘어놓지 않는다. 세계관에 휴대폰이 없으면 그 시대에 짧은 말을 주고받는 수단으로 바꿔 쓰되 표기는 그대로 *[내용]* 을 쓴다.
 - ${u}가 결과나 시간 경과, 장면 전환을 뜻하는 지문을 쓰면(예: *결국 그날 밤 같이 잔다*, *다음 날 아침*), 그것은 이미 그렇게 되었다는 설정이다. 그 내용을 설명하거나 앞 장면을 이어 받지 말고, 곧바로 그 시점의 새 장면부터 쓴다. 앞 장면의 대화를 요약하거나 반응하지 않는다.
@@ -4441,6 +4496,7 @@ function regen() {
 }
 $("#send").onclick = send;
 $("#qQuota").onclick = () => agQuotaOpen();
+useBtn();
 $("#qRegen").onclick = regen;
 $("#qDice").onclick = rollDice;
 const LEN_NAMES = { auto: "자동", short: "짧게", mid: "보통", long: "길게" };
@@ -7253,7 +7309,9 @@ $("#qDelLast").onclick = () => {
   if (busy) return;
   const l = msgs();
   if (!l.length) return;
-  l.pop(); save(); renderLog();
+  l.pop();
+  while (l.length && l[l.length - 1].dice) l.pop(); // 숨은 사건 지시도 같이 지워요
+  save(); renderLog();
 };
 // ---------- 손끝 (손가락 뽀뽀) ----------
 const haptic = (() => {
