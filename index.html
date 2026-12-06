@@ -6,7 +6,7 @@
 <title>밤편지 (클로드)</title>
 <script type="application/json" id="changelog">
 [
-  {"v":"4.00","items":[]}
+  {"v":"3.99","items":[]}
 ]
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -121,8 +121,6 @@ header.bar .icon.back+h2,header.bar .icon.back+h1{margin-left:-2px}
 .agq .bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden}.agq .bar i{display:block;height:100%;background:var(--accent)}
 .agq .lim{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px}.agq .lim label{color:var(--soft);white-space:nowrap}.agq .lim input{flex:1;min-width:0;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}.msgmenu .agq .lim button{flex:none;width:auto;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--ink)}
 .msgmenu .agq .lim input{flex:1 1 auto;width:auto}
-.agq .lim select{flex:1;min-width:0;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
-.agq .slimck{display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 6px}
 .elog .eitem{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:10px 0}
 .elog .eh{display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:8px}
 .msgmenu .elog .eh button{flex:none;width:auto;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--ink)}
@@ -2127,7 +2125,7 @@ $("#setBtn").onclick = () => {
   syncProvUI(); psRefreshSelects(); show("settings");
 };
 $("#sSave").onclick = () => {
-  ai = Object.assign({}, ai, readSettings());
+  ai = readSettings();
   ai.home = { prov: ai.prov, url: ai.url, key: ai.key, model: ai.model };
   applyLook(); updModelBtn();
   if (cur) renderLog();
@@ -2203,37 +2201,6 @@ function errOpen() {
   };
   document.body.appendChild(w);
 }
-// ---- 한 번 보낼 때 얼마나 크게 가나 + 줄이는 설정 ----
-function slimHTML() {
-  const tk = n => agNum(useEst(n));
-  let h = `<h5 style="margin-top:20px">지난번 한 번 보낼 때</h5>`;
-  const R = LASTREQ;
-  if (!R) h += `<div class="msg0" style="font-size:12px">이 창을 열기 전에 한 번 보내면 여기 나와요.</div>`;
-  else {
-    const rows = Object.entries(R.parts).map(([k, n]) => ({ k, n }));
-    rows.push({ k: "지난 대화 (" + R.histN + "개)", n: R.hist });
-    rows.sort((a, b) => b.n - a.n);
-    const tot = rows.reduce((a, r) => a + r.n, 0) || 1;
-    h += `<div class="msg0" style="font-size:12px">모두 약 ${tk(tot)}토큰 (${agNum(tot)}자). 큰 순서예요.</div>`;
-    h += rows.slice(0, 9).map(r => `<div class="r"><span>${esc(r.k)}</span><small>약 ${tk(r.n)} · ${Math.round(r.n / tot * 100)}%</small></div><div class="bar"><i style="width:${Math.max(2, Math.round(r.n / tot * 100))}%"></i></div>`).join("");
-    const notes = [];
-    if (R.skipped) notes.push(`요약한 앞부분 ${R.skipped}개는 뺐어요`);
-    if (R.cut) notes.push(`길이 제한 때문에 오래된 ${R.cut}개는 뺐어요`);
-    if (notes.length) h += `<div class="msg0" style="font-size:12px;margin-top:6px">${notes.join(" · ")} (전체 ${R.all}개 중)</div>`;
-  }
-  const L = ai.histLimit || 120000;
-  h += `<h5 style="margin-top:16px">줄이기</h5>
-  <div class="lim"><label>대화 기록 길이</label><select id="slimLen">${[[30000, "짧게 · 3만 자"], [60000, "보통 · 6만 자"], [90000, "길게 · 9만 자"], [120000, "아주 길게 · 12만 자"]].map(([v, t]) => `<option value="${v}"${v === L ? " selected" : ""}>${t}</option>`).join("")}</select></div>
-  <label class="slimck"><input type="checkbox" id="slimSkip"${ai.skipSummed ? " checked" : ""}> [기억]에 요약해 둔 앞부분은 빼고 보내기</label>
-  <div class="msg0" style="font-size:12px">길이를 줄이면 오래된 대화부터 빠져요. 빠진 내용은 [기억] 요약이 있으면 그걸로 기억해요. 그래서 줄일 땐 [기억]에서 요약을 한 번 해 두는 게 좋아요.</div>`;
-  return h;
-}
-function slimWire(box) {
-  const sv = () => { try { localStorage.setItem(SKEY, JSON.stringify(ai)); } catch (e) {} };
-  const sl = box.querySelector("#slimLen"), sk = box.querySelector("#slimSkip");
-  if (sl) sl.onchange = () => { ai.histLimit = +sl.value; sv(); };
-  if (sk) sk.onchange = () => { ai.skipSummed = sk.checked; sv(); };
-}
 function agRoot() { const b = String(apiBase(ai) || "").replace(/\/+$/, ""); return b.replace(/\/v1$/, ""); }
 async function agGet(path) {
   const r = await fetch(agRoot() + path, { headers: ai.key ? { Authorization: "Bearer " + ai.key } : {} });
@@ -2259,9 +2226,8 @@ async function agQuotaOpen() {
     h += `<div class="msg0" style="font-size:12px;margin-top:6px">${g ? "하루 기준은 구글처럼 미국 서부 자정(한국 오후 4~5시)이에요. " : ""}이 앱에서 보낸 것만 세요. 다른 기기·앱에서 쓴 건 안 들어가요.${est ? " (약)은 서버가 토큰 수를 안 알려줘서 글자 수로 어림잡은 거예요." : ""}</div>`;
     return h;
   };
-  const wire = () => { const sb = box.querySelector("#agLimSave"); if (sb) sb.onclick = () => { const v = parseInt(box.querySelector("#agLim").value, 10) || 0; ai.dayLimits = Object.assign({}, ai.dayLimits || {}); if (v) ai.dayLimits[ai.model || ""] = v; else delete ai.dayLimits[ai.model || ""]; try { localStorage.setItem(SKEY, JSON.stringify(ai)); } catch (e) {} useBtn(); box.querySelector("h4").insertAdjacentHTML("afterend", ""); const keep = box.querySelector(".bridge"); box.innerHTML = "<h4>잔량</h4>" + mineHTML() + slimHTML() + (keep ? keep.outerHTML : ""); wire(); slimWire(box); }; };
+  const wire = () => { const sb = box.querySelector("#agLimSave"); if (sb) sb.onclick = () => { const v = parseInt(box.querySelector("#agLim").value, 10) || 0; ai.dayLimits = Object.assign({}, ai.dayLimits || {}); if (v) ai.dayLimits[ai.model || ""] = v; else delete ai.dayLimits[ai.model || ""]; try { localStorage.setItem(SKEY, JSON.stringify(ai)); } catch (e) {} useBtn(); box.querySelector("h4").insertAdjacentHTML("afterend", ""); const keep = box.querySelector(".bridge"); box.innerHTML = "<h4>잔량</h4>" + mineHTML() + (keep ? keep.outerHTML : ""); wire(); }; };
   box.innerHTML = "<h4>잔량</h4>" + mineHTML(); wire();
-  box.insertAdjacentHTML("beforeend", slimHTML()); slimWire(box);
   { const eb = document.createElement("button"); eb.type = "button"; eb.textContent = "오류 기록 보기" + (ERRS.length ? " (" + ERRS.length + ")" : ""); eb.onclick = () => { w.remove(); errOpen(); }; w.querySelector(".sheet").insertBefore(eb, w.querySelector("[data-x]")); }
   if (ai.prov === "builtin" || !agRoot()) return;
   let q = null, d = null, err = "";
@@ -4411,7 +4377,6 @@ ${smsAskRule(c, cmd)}${cmd ? "\n[이번 턴 지시 — 위 형식 규칙보다 �
 이제 롤플레이를 시작한다.`;
 }
 
-let LASTREQ = null;
 function buildTurns(c, extraUser, cmd) {
   let hist = msgs().map(m => ({ role: m.role, content: sub(m.text, c) }));
   // 오래된 꾸민 박스는 HTML 대신 글자만 남겨 기억 칸을 아껴요 (최근 2개는 그대로)
@@ -4421,25 +4386,11 @@ function buildTurns(c, extraUser, cmd) {
     if (keep > 0) { keep--; continue; }
     hist[i].content = hist[i].content.replace(DECO_RE, (all, a, b) => "[" + decoPlain(a != null ? a : b).slice(0, 400) + "]");
   }
-  // 요약해 둔 앞부분은 요약이 대신 기억하니까 빼고 보내기 (켰을 때만)
-  const mem0 = c.memory || {}, all0 = hist.length;
-  let skipped = 0;
-  if (ai.skipSummed && mem0.sumOn !== false && (mem0.summary || "").trim() && mem0.upto > 0) {
-    skipped = Math.max(0, Math.min(mem0.upto, hist.length - 4));
-    hist = hist.slice(skipped);
-  }
   if (extraUser) hist.push({ role: "user", content: extraUser });
   const rules = buildRules(c, cmd);
-  const LIMIT = ai.histLimit || 120000;
+  const LIMIT = 120000;
   const size = () => rules.length + hist.reduce((a, t) => a + t.content.length, 0);
-  let cut = 0;
-  while (hist.length > 2 && size() > LIMIT) { hist.shift(); cut++; }
-  try {
-    const parts = {};
-    String(rules).split(/\n(?=\[[^\]\n]{1,24}\])/).forEach(p => { const m = p.match(/^\s*\[([^\]\n]{1,24})\]/); const k = m ? m[1].trim() : "캐릭터 설정·기본"; parts[k] = (parts[k] || 0) + p.length; });
-    const hc = hist.reduce((a, t) => a + t.content.length, 0);
-    LASTREQ = { t: Date.now(), parts, rules: rules.length, hist: hc, histN: hist.length, all: all0, skipped, cut, limit: LIMIT };
-  } catch (e) {}
+  while (hist.length > 2 && size() > LIMIT) hist.shift();
   const turns = [{ role: "user", content: rules }];
   hist.forEach(t => {
     const last = turns[turns.length - 1];
