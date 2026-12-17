@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>밤편지 — 캐릭터 채팅</title>
+<title>밤편지 (클로드)</title>
 <script type="application/json" id="changelog">
 [
-  {"v":"3.97","items":[]}
+  {"v":"3.98","items":[]}
 ]
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1645,7 +1645,6 @@ body[data-kb="1"] .composer{padding-top:6px;padding-bottom:6px}
         <input type="range" id="sTemp" min="0" max="1.5" step="0.05" style="width:100%">
         <label for="sMax">최대 출력 토큰</label>
         <input type="text" id="sMax" inputmode="numeric" placeholder="비워두기 (추천)">
-        <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin:10px 0 4px"><input type="checkbox" id="sStream" style="width:20px;height:20px"> 스트리밍 사용 (400 오류 시 끄기)</label>
         <div style="margin-top:14px"><button class="btn ghost" id="sTest">연결 테스트</button> <span class="hint" id="sTestOut"></span></div>
       </fieldset>
       <fieldset>
@@ -2042,7 +2041,7 @@ let sample = null;
 
 // ---- AI 설정 (이 기기에만 저장) ----
 const SKEY = "bamp_ai_v1";
-let ai = { prov: "builtin", url: "", key: "", model: "gpt-4.1", temp: 0.9, max: 0, stream: true, merge: true, font: "고운돋움", fs: 15, theme: "light", trans: true, pron: false, uav: true };
+let ai = { prov: "builtin", url: "", key: "", model: "gpt-4.1", temp: 0.9, max: 0, merge: true, font: "고운돋움", fs: 15, theme: "light", trans: true, pron: false, uav: true };
 const FONTS = {
   "고운돋움": '"GowoonDodum","Gowun Dodum","Noto Sans KR",sans-serif',
   "고운바탕": '"GounBatang","Gowun Batang",serif',
@@ -2105,11 +2104,11 @@ $("#sCfs").oninput = () => { ai.cfs = parseFloat($("#sCfs").value); $("#sCfsLabe
 $("#sFs").oninput = () => { ai.fs = parseFloat($("#sFs").value); $("#sFsLabel").textContent = "글자 크기 · " + ai.fs + "px"; applyLook(); saveAi(); };
 function readSettings() {
   return { models: $("#sModels").value, home: ai.home, prov: segGet($("#sProv")), url: $("#sUrl").value.trim().replace(/\/+$/, ""), key: $("#sKey").value.trim(),
-    model: $("#sModel").value.trim(), temp: parseFloat($("#sTemp").value), max: parseInt($("#sMax").value, 10) || 0, stream: $("#sStream").checked, merge: $("#sMerge").checked, uav: $("#sUav").checked, trans: $("#sTrans").checked, pron: $("#sPron").checked, font: $("#sFontSel").value, fs: parseFloat($("#sFs").value) || 15, cfs: parseFloat($("#sCfs").value) || 14, theme: $("#sTheme").value, ttsKey: $("#sTtsKey").value.trim(), ttsModel: $("#sTtsModel").value.trim(), ttsAuto: $("#sTtsAuto").checked, ttsOn: $("#sTtsOn").checked, ttsVia: ["google", "other"].includes(segGet($("#sTtsVia"))) ? segGet($("#sTtsVia")) : "same", ttsUrl: $("#sTtsUrl").value.trim(), ttsOKey: $("#sTtsOKey").value.trim() };
+    model: $("#sModel").value.trim(), temp: parseFloat($("#sTemp").value), max: parseInt($("#sMax").value, 10) || 0, merge: $("#sMerge").checked, uav: $("#sUav").checked, trans: $("#sTrans").checked, pron: $("#sPron").checked, font: $("#sFontSel").value, fs: parseFloat($("#sFs").value) || 15, cfs: parseFloat($("#sCfs").value) || 14, theme: $("#sTheme").value, ttsKey: $("#sTtsKey").value.trim(), ttsModel: $("#sTtsModel").value.trim(), ttsAuto: $("#sTtsAuto").checked, ttsOn: $("#sTtsOn").checked, ttsVia: ["google", "other"].includes(segGet($("#sTtsVia"))) ? segGet($("#sTtsVia")) : "same", ttsUrl: $("#sTtsUrl").value.trim(), ttsOKey: $("#sTtsOKey").value.trim() };
 }
 $("#setBtn").onclick = () => {
   segSet($("#sProv"), ai.prov); $("#sUrl").value = ai.url; $("#sKey").value = ai.key; $("#sModel").value = ai.model; $("#sModels").value = ai.models || "";
-  $("#sTemp").value = ai.temp; $("#sTempV").textContent = ai.temp; $("#sMax").value = ai.max || ""; $("#sStream").checked = ai.stream !== false; $("#sMerge").checked = ai.merge !== false; $("#sUav").checked = ai.uav !== false; $("#sTrans").checked = ai.trans !== false; $("#sPron").checked = !!ai.pron;
+  $("#sTemp").value = ai.temp; $("#sTempV").textContent = ai.temp; $("#sMax").value = ai.max || ""; $("#sMerge").checked = ai.merge !== false; $("#sUav").checked = ai.uav !== false; $("#sTrans").checked = ai.trans !== false; $("#sPron").checked = !!ai.pron;
   $("#sTheme").value = ai.theme || "light";
   $("#sTtsKey").value = ai.ttsKey || ""; $("#sTtsModel").value = ai.ttsModel || TTS_DEFAULT_MODEL; $("#sTtsAuto").checked = !!ai.ttsAuto; $("#sTtsOn").checked = !!ai.ttsOn;
   segSet($("#sTtsVia"), ["google", "other"].includes(ai.ttsVia) ? ai.ttsVia : "same"); $("#sTtsKeyWrap").hidden = ai.ttsVia !== "google"; $("#sTtsOtherWrap").hidden = ai.ttsVia !== "other";
@@ -2229,37 +2228,28 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
   if (!cfg.key && cfg.prov === "openai") throw new Error("API 키를 입력해주세요.");
   if (cfg.prov === "custom" && !cfg.url) throw new Error("API 주소를 입력해주세요.");
   if (!cfg.model) throw new Error("모델 이름을 입력해주세요.");
-  const endpoint = String(apiBase(cfg) || "").replace(/\/+$/, "").replace(/\/chat\/completions$/, "") + "/chat/completions";
-  const headers = Object.assign({ "Content-Type": "application/json" }, cfg.key ? { Authorization: "Bearer " + cfg.key } : {});
-  const wantStream = cfg.stream !== false;
-  const body = { model: cfg.model, messages, stream: wantStream, temperature: cfg.temp };
-  if (wantStream) body.stream_options = { include_usage: true };
+  const body = { model: cfg.model, messages, stream: true, temperature: cfg.temp, stream_options: { include_usage: true } };
   const inChars = JSON.stringify(messages || []).length;
   const mt = maxOverride && cfg.max ? Math.max(cfg.max, maxOverride) : (cfg.max || 0);
   if (cfg.prov === "openai" && /^(o\d|gpt-5)/.test(cfg.model)) { delete body.temperature; if (mt) body.max_completion_tokens = mt; }
   else if (mt) body.max_tokens = mt;
   if (/gemini/i.test(cfg.model)) applyGeminiSafety(body);
   if (cfg.extra) Object.assign(body, cfg.extra);
-  const sendReq = () => fetch(endpoint, { method: "POST", signal, headers, body: JSON.stringify(body) });
   let res;
   try {
-    res = await sendReq();
+    res = await fetch(apiBase(cfg) + "/chat/completions", {
+      method: "POST", signal,
+      headers: Object.assign({ "Content-Type": "application/json" }, cfg.key ? { Authorization: "Bearer " + cfg.key } : {}),
+      body: JSON.stringify(body)
+    });
   } catch (e) {
     if (e.name === "AbortError") throw e;
     throw new Error(inClaude ? "claude.ai 안에서는 외부 API에 연결할 수 없어요. 파일을 따로 올려서 열어주세요." : "서버에 연결하지 못했어요. 주소와 인터넷 연결을 확인해주세요.");
   }
-  if (!res.ok && res.status === 400 && (body.stream_options || body.extra_body || body.safety_settings)) {
-    // 추가 옵션(사용량·안전 설정)을 모르는 서버면 빼고 다시
+  if (!res.ok && res.status === 400 && body.stream_options) {
+    // 사용량 옵션을 모르는 서버면 빼고 다시
     delete body.stream_options;
-    delete body.extra_body;
-    delete body.safety_settings;
-    try { res = await sendReq(); } catch (e) { if (e.name === "AbortError") throw e; }
-  }
-  if (!res.ok && res.status === 400 && body.stream) {
-    // 스트리밍 요청에서 400이 나면 자동으로 비스트리밍(stream: false)으로 재시도
-    body.stream = false;
-    delete body.stream_options;
-    try { res = await sendReq(); } catch (e) { if (e.name === "AbortError") throw e; }
+    try { res = await fetch(apiBase(cfg) + "/chat/completions", { method: "POST", signal, headers: Object.assign({ "Content-Type": "application/json" }, cfg.key ? { Authorization: "Bearer " + cfg.key } : {}), body: JSON.stringify(body) }); } catch (e) { if (e.name === "AbortError") throw e; }
   }
   if (!res.ok) {
     useAdd({ model: cfg.model, ok: false, code: res.status, inp: 0, out: 0 });
@@ -2268,26 +2258,9 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
     const m = { 401: "API 키가 올바르지 않아요.", 403: "이 키로는 접근 권한이 없어요.", 404: "모델 이름이나 주소를 찾을 수 없어요.", 429: "요청이 너무 많거나 크레딧이 부족해요." }[res.status];
     throw new Error((m || "오류 " + res.status) + (msg ? " (" + msg.slice(0, 120) + ")" : ""));
   }
-  callApi.last = { finish: "", err: "" };
-  const ct = (res.headers.get("content-type") || "").toLowerCase();
-  if (!body.stream || ct.includes("application/json")) {
-    const j = await res.json();
-    const errTxt = j.error ? (j.error.message || j.error.status || String(j.error)).toString() : "";
-    const text = j.choices?.[0]?.message?.content || j.choices?.[0]?.delta?.content || "";
-    const usage = j.usage || (j.usageMetadata ? { prompt_tokens: j.usageMetadata.promptTokenCount, completion_tokens: j.usageMetadata.candidatesTokenCount, thoughts: j.usageMetadata.thoughtsTokenCount } : null);
-    const fr = j.choices?.[0]?.finish_reason || j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason;
-    if (fr) callApi.last.finish = String(fr);
-    callApi.last.err = errTxt;
-    if (text) onText && onText(text);
-    const think = usage ? (usage.thoughts || usage.completion_tokens_details?.reasoning_tokens || 0) : 0;
-    useAdd(usage && (usage.prompt_tokens || usage.completion_tokens)
-      ? { model: cfg.model, ok: !!text, inp: usage.prompt_tokens || 0, out: usage.completion_tokens || 0, think }
-      : { model: cfg.model, ok: !!text, inp: useEst(inChars), out: useEst(text.length), est: true });
-    if (!text && errTxt) throw new Error("AI 서버 오류 (" + errTxt.slice(0, 120) + ")");
-    return text;
-  }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", text = "", streamErr = "", usage = null;
+  callApi.last = { finish: "", err: "" };
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -2305,7 +2278,7 @@ async function callApi(cfg, messages, onText, signal, maxOverride) {
         if (j.usageMetadata) usage = { prompt_tokens: j.usageMetadata.promptTokenCount, completion_tokens: j.usageMetadata.candidatesTokenCount, thoughts: j.usageMetadata.thoughtsTokenCount };
         const fr = j.choices?.[0]?.finish_reason || j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason;
         if (fr) callApi.last.finish = String(fr);
-        const delta = j.choices?.[0]?.delta?.content || j.choices?.[0]?.message?.content || "";
+        const delta = j.choices?.[0]?.delta?.content || "";
         if (delta) { text += delta; onText && onText(text); }
       } catch(e) {}
     }
@@ -4276,7 +4249,7 @@ function buildRules(c, cmd) {
   const choiceRule = c.choice && !cmd ? `
 - 답의 맨 끝에, ${c.uname || "유저"}가 다음에 할 만한 말이나 행동 선택지를 2~3개 붙인다. 한 줄에 하나씩 ▸ 로 시작해 짧게(20자 안팎) 쓴다. 서로 결이 다르게(다정, 도발, 엉뚱함 등) 만든다. 선택지는 본문에 섞지 않고 맨 끝에만 둔다.` : "";
   // 모델마다 다르게: 클로드는 "동의"를 곧이곧대로 들어서 스킨십을 아예 안 해요
-  const isClaude = ai.prov === "builtin" || /claude|opus|sonnet|haiku/i.test(ai.model || "");
+  const isClaude = true; // 클로드용 파일
   const userRule = isClaude
     ? `- ${c.name}이(가) 먼저 하는 말·행동·스킨십은 자유롭게 쓴다. 손을 잡거나, 끌어안거나, 머리를 쓰다듬는 것처럼 캐릭터가 먼저 다가가는 건 괜찮다. 다만 그에 대한 ${u}의 반응·대사·속마음·다음 행동은 쓰지 않고 ${u}에게 맡긴다.`
     : `- ${u}의 새 대사·행동·동의를 대신 정하지 않는다.`;
